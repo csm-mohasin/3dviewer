@@ -66,7 +66,7 @@
       <div class="welcome-card">
         <div class="cube">⬡</div>
         <h1>Your 3D space</h1>
-        <p>GLB, GLTF, OBJ, STL, FBX, PLY, 3MF অথবা DAE ফাইল খুলে মডেলটি 360° ঘুরিয়ে দেখুন।</p>
+        <p>GLB, GLTF, OBJ, STL, FBX, PLY, 3MF অথবা DAE ফাইল খুলে মডেলটি 360° ঘুরিয়ে দেখুন। GLTF হলে textures ও .bin ফাইলও একসাথে select করুন।</p>
         <label class="file-label primary pick" for="fileInput">Choose 3D Model</label>
       </div>
     </div>
@@ -208,9 +208,23 @@ async function loadFile(file, allFiles) {
   try {
     let object;
     if (ext === 'glb' || ext === 'gltf') {
-      const loader = new GLTFLoader();
-      const base = new URL('.', url).href;
-      loader.setResourcePath(base);
+      // Blob URLs cannot be used as a base in new URL('.', blobUrl).
+      // Map external .gltf resources (textures/buffers) to files selected together.
+      const manager = new THREE.LoadingManager();
+      const availableFiles = allFiles || [file];
+      const fileURLMap = new Map();
+      for (const asset of availableFiles) {
+        fileURLMap.set(asset.name, fileURL(asset));
+        fileURLMap.set(asset.name.toLowerCase(), fileURLMap.get(asset.name));
+      }
+      manager.setURLModifier((requestedURL) => {
+        let clean = requestedURL.split('?')[0].split('#')[0];
+        try { clean = decodeURIComponent(clean); } catch (_) {}
+        const basename = clean.split('/').pop();
+        return fileURLMap.get(clean) || fileURLMap.get(basename) ||
+               fileURLMap.get(basename.toLowerCase()) || requestedURL;
+      });
+      const loader = new GLTFLoader(manager);
       const result = await loader.loadAsync(url);
       object = result.scene || result.scenes[0];
     } else if (ext === 'obj') {
